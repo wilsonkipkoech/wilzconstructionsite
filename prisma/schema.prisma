@@ -1,0 +1,211 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum PhaseStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETED
+  ON_HOLD
+}
+
+enum ExpenseCategory {
+  LABOUR
+  TRANSPORT
+  EQUIPMENT_HIRE
+  PROFESSIONAL_FEES
+  APPROVALS_PERMITS
+  WATER
+  ELECTRICITY
+  SECURITY
+  FOOD_REFRESHMENTS
+  WASTE_DISPOSAL
+  OTHER
+}
+
+model User {
+  id           String    @id @default(cuid()) @db.VarChar(30)
+  name         String    @db.VarChar(120)
+  email        String    @unique @db.VarChar(190)
+  passwordHash String    @db.VarChar(255)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  projects     Project[]
+}
+
+model Project {
+  id                     String      @id @default(cuid()) @db.VarChar(30)
+  ownerId                String      @db.VarChar(30)
+  name                   String      @db.VarChar(160)
+  ownerName              String?     @db.VarChar(120)
+  location               String?     @db.VarChar(190)
+  currency               String      @default("KES") @db.Char(3)
+  budget                 Decimal     @default(0) @db.Decimal(19, 2)
+  highValueThreshold     Decimal     @default(100000) @db.Decimal(19, 2)
+  timeZone               String      @default("Africa/Nairobi") @db.VarChar(60)
+  isDemo                 Boolean     @default(false)
+  activePhaseId          String?     @db.VarChar(30)
+  createdAt              DateTime    @default(now())
+  updatedAt              DateTime    @updatedAt
+  owner                  User        @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  phases                 ConstructionPhase[]
+  suppliers              Supplier[]
+  materials              MaterialDelivery[]
+  expenses               Expense[]
+  progressUpdates        ProgressUpdate[]
+  auditEvents            AuditEvent[]
+
+  @@index([ownerId])
+}
+
+model ConstructionPhase {
+  id                 String      @id @default(cuid()) @db.VarChar(30)
+  projectId          String      @db.VarChar(30)
+  name               String      @db.VarChar(120)
+  order              Int
+  budget             Decimal?    @db.Decimal(19, 2)
+  progress           Decimal     @default(0) @db.Decimal(5, 2)
+  status             PhaseStatus @default(NOT_STARTED)
+  notes              String?     @db.Text
+  archivedAt         DateTime?
+  startDate          DateTime?   @db.Date
+  expectedEndDate    DateTime?   @db.Date
+  actualEndDate      DateTime?   @db.Date
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+  project            Project     @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  materials          MaterialDelivery[]
+  expenses           Expense[]
+  progressUpdates    ProgressUpdate[]
+
+  @@unique([projectId, order])
+  @@index([projectId, archivedAt, order])
+  @@index([projectId, id])
+}
+
+model Supplier {
+  id          String             @id @default(cuid()) @db.VarChar(30)
+  projectId   String             @db.VarChar(30)
+  name        String             @db.VarChar(160)
+  contact     String?            @db.VarChar(120)
+  phone       String?            @db.VarChar(40)
+  notes       String?            @db.Text
+  archivedAt  DateTime?
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+  project     Project            @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  materials   MaterialDelivery[]
+
+  @@index([projectId, name])
+  @@index([projectId, archivedAt])
+}
+
+model MaterialDelivery {
+  id           String           @id @default(cuid()) @db.VarChar(30)
+  projectId    String           @db.VarChar(30)
+  phaseId      String           @db.VarChar(30)
+  supplierId   String?          @db.VarChar(30)
+  date         DateTime         @db.Date
+  material     String           @db.VarChar(160)
+  quantity     Decimal          @db.Decimal(19, 4)
+  unit         String           @db.VarChar(40)
+  unitCost     Decimal          @db.Decimal(19, 2)
+  notes        String?          @db.Text
+  version      Int              @default(1)
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+  project      Project          @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  phase        ConstructionPhase @relation(fields: [phaseId], references: [id], onDelete: Restrict)
+  supplier     Supplier?        @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  payments     MaterialPayment[]
+
+  @@index([projectId, date])
+  @@index([projectId, phaseId, date])
+  @@index([projectId, supplierId, date])
+  @@index([projectId, material])
+}
+
+model Expense {
+  id           String          @id @default(cuid()) @db.VarChar(30)
+  projectId    String          @db.VarChar(30)
+  phaseId      String?         @db.VarChar(30)
+  date         DateTime        @db.Date
+  description  String          @db.VarChar(190)
+  category     ExpenseCategory @default(OTHER)
+  customCategory String?       @db.VarChar(100)
+  amount       Decimal         @db.Decimal(19, 2)
+  payee        String?         @db.VarChar(160)
+  notes        String?         @db.Text
+  version      Int             @default(1)
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+  project      Project         @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  phase        ConstructionPhase? @relation(fields: [phaseId], references: [id], onDelete: Restrict)
+  payments     ExpensePayment[]
+
+  @@index([projectId, date])
+  @@index([projectId, phaseId, date])
+  @@index([projectId, category, date])
+}
+
+model MaterialPayment {
+  id           String           @id @default(cuid()) @db.VarChar(30)
+  deliveryId   String           @db.VarChar(30)
+  date         DateTime         @db.Date
+  amount       Decimal          @db.Decimal(19, 2)
+  reference    String?          @db.VarChar(120)
+  notes        String?          @db.VarChar(500)
+  idempotencyKey String         @unique @db.VarChar(100)
+  createdAt    DateTime         @default(now())
+  delivery     MaterialDelivery @relation(fields: [deliveryId], references: [id], onDelete: Restrict)
+
+  @@index([deliveryId, date])
+}
+
+model ExpensePayment {
+  id             String   @id @default(cuid()) @db.VarChar(30)
+  expenseId      String   @db.VarChar(30)
+  date           DateTime @db.Date
+  amount         Decimal  @db.Decimal(19, 2)
+  reference      String?  @db.VarChar(120)
+  notes          String?  @db.VarChar(500)
+  idempotencyKey String   @unique @db.VarChar(100)
+  createdAt      DateTime @default(now())
+  expense        Expense  @relation(fields: [expenseId], references: [id], onDelete: Restrict)
+
+  @@index([expenseId, date])
+}
+
+model ProgressUpdate {
+  id          String           @id @default(cuid()) @db.VarChar(30)
+  projectId   String           @db.VarChar(30)
+  phaseId     String           @db.VarChar(30)
+  progress    Decimal          @db.Decimal(5, 2)
+  status      PhaseStatus
+  note        String?          @db.VarChar(500)
+  updatedById String           @db.VarChar(30)
+  createdAt   DateTime         @default(now())
+  project     Project          @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  phase       ConstructionPhase @relation(fields: [phaseId], references: [id], onDelete: Restrict)
+
+  @@index([projectId, createdAt])
+  @@index([phaseId, createdAt])
+}
+
+model AuditEvent {
+  id        String   @id @default(cuid()) @db.VarChar(30)
+  projectId String   @db.VarChar(30)
+  userId    String   @db.VarChar(30)
+  action    String   @db.VarChar(80)
+  entity    String   @db.VarChar(50)
+  entityId  String?  @db.VarChar(30)
+  createdAt DateTime @default(now())
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Restrict)
+
+  @@index([projectId, createdAt])
+}

@@ -1,0 +1,45 @@
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: wilz_construction
+      MYSQL_USER: wilz
+      MYSQL_PASSWORD: wilz_dev_only
+      MYSQL_ROOT_PASSWORD: root_dev_only
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uwilz", "-pwilz_dev_only"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  migrate:
+    build:
+      context: .
+      target: migrator
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: mysql://wilz:wilz_dev_only@mysql:3306/wilz_construction
+    restart: "no"
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: mysql://wilz:wilz_dev_only@mysql:3306/wilz_construction
+      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET:-replace-this-dev-secret-before-deploying}
+      NEXTAUTH_URL: ${NEXTAUTH_URL:-http://localhost:3000}
+      APP_URL: ${APP_URL:-http://localhost:3000}
+      NODE_ENV: production
+    ports:
+      - "3000:3000"
+
+volumes:
+  mysql_data:
