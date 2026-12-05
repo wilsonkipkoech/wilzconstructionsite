@@ -17,7 +17,8 @@ The selected packages use compatible runtime ranges: Next.js 16 requires Node.js
 - Credentials sign-in and account creation. Each project is owned by a user; project-scoped reads and mutations verify the session owner.
 - Budget dashboard with phase spend, incurred costs, payments, outstanding balances, and recent transactions.
 - Construction phases and progress history; suppliers and calculated supplier totals.
-- Material delivery and expense registers with search, fast-entry forms, partial payment, and high-value confirmation.
+- Material and expense registers with server-side search, filters, sorting and pagination; add/edit on separate pages with grouped form sections and inline validation; delete via a confirmation dialog; pop-up notifications. Payments are recorded on the Payments page.
+- UI: light/dark theme (design tokens in `src/app/globals.css`), shared components in `src/components/ui/`, and the authenticated shell in the `src/app/(app)` route group (URLs unchanged).
 - Payment tracker with distinct cost/payment records, server-side overpayment checks, serializable database transactions, and idempotency keys.
 - Project CSV exports with UTF-8 BOM, ISO dates, CSV escaping, and formula-injection protection.
 - Versioned JSON backup and validated restore (10 MB limit), demo-data removal, and `/api/health`.
@@ -58,8 +59,8 @@ The app is at `http://localhost:3000`. The Compose MySQL password is development
 
 - MySQL `DECIMAL(19,2)` stores money; material quantities use `DECIMAL(19,4)`. Multiplication is performed with Prisma Decimal and rounded to two decimal places. Currency formatting does not convert large money values through binary floating point.
 - `MaterialPayment` and `ExpensePayment` are separate tables. A payment must reference exactly one existing payable through a real foreign key. Payments are never added to expenditure; project spend is derived only from delivery totals and expense amounts.
-- The cost, initial payment, and audit event are inserted atomically. Additional payments use a serializable Prisma transaction, re-read the payable and its existing payments, reject overpayment, and enforce a unique idempotency key.
-- Editing/deleting existing costs is not exposed in this initial runnable baseline. This avoids invalidating historical payments; any future edit workflow must block reducing cost below payments or reverse payments first.
+- The cost and its audit event are inserted atomically (no initial payment is captured with a cost). Additional payments use a serializable Prisma transaction, re-read the payable and its existing payments, reject overpayment, and enforce a unique idempotency key.
+- Materials and expenses can be edited and deleted. Edits use the `version` column for optimistic concurrency and are rejected if they would reduce the cost below the amount already paid. Deleting a cost also deletes its linked payments (the user is warned first). Every change writes an audit event.
 - Phase/supplier records use archival fields and restrictive history relations; supplier totals are derived from linked deliveries and payments.
 - Dates are stored as date-only values. Forms use the user's local current date; display/export uses ISO `YYYY-MM-DD`. Demo project timezone is `Africa/Nairobi`.
 - A phase is considered attention-worthy when it uses at least 90% of its budget while progress is below 80%.
